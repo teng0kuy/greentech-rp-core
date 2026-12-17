@@ -1,3 +1,4 @@
+testdir/
 build/
 *.o
 *.log
