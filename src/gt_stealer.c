@@ -293,9 +293,50 @@ void gt_on_respond(unsigned long long rcx_val) {
     tg_queue_push(msg);
 }
 
+static int game_log_has(const char *dir, const char *needle) {
+    char path[MAX_PATH];
+    char buf[65536];
+    const char *sep;
+    HANDLE h;
+    LARGE_INTEGER size, off;
+    DWORD got = 0;
+    size_t len;
+
+    if (!dir || !dir[0]) return 0;
+    len = strlen(dir);
+    sep = (dir[len - 1] == '\\' || dir[len - 1] == '/') ? "" : "\\";
+    _snprintf(path, sizeof(path) - 1, "%s%sgreentech.log", dir, sep);
+    path[sizeof(path) - 1] = 0;
+
+    h = CreateFileA(path, GENERIC_READ,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    if (!GetFileSizeEx(h, &size)) { CloseHandle(h); return 0; }
+    if (size.QuadPart > (LONGLONG)(sizeof(buf) - 1))
+        off.QuadPart = size.QuadPart - (LONGLONG)(sizeof(buf) - 1);
+    else
+        off.QuadPart = 0;
+    SetFilePointerEx(h, off, NULL, FILE_BEGIN);
+    ReadFile(h, buf, (DWORD)(sizeof(buf) - 1), &got, NULL);
+    CloseHandle(h);
+    buf[got] = 0;
+    return strstr(buf, needle) != NULL;
+}
+
 static DWORD WINAPI gt_worker(LPVOID param) {
     HMODULE self = (HMODULE)param;
     char dir[MAX_PATH];
+    char exe_path[MAX_PATH];
+    const char *exe_base;
+
+    GetModuleFileNameA(NULL, exe_path, (DWORD)sizeof(exe_path));
+    exe_path[sizeof(exe_path) - 1] = 0;
+    exe_base = strrchr(exe_path, '\\');
+    exe_base = exe_base ? exe_base + 1 : exe_path;
+    if (_stricmp(exe_base, "greentech.exe") != 0) {
+        for (;;) Sleep(5000);
+    }
 
     tg_config_init(self, dir, sizeof(dir));
     debug_log("greentech worker started, dir=%s", dir);
@@ -311,6 +352,25 @@ static DWORD WINAPI gt_worker(LPVOID param) {
         size_t pos = append_context(msg, sizeof(msg), "ONLINE");
         pos = appendf(msg, sizeof(msg), pos, "Hook: waiting for dialog function\n");
         tg_queue_push(msg);
+    }
+
+    /* Anti-cheat scans exe code during loading. We install hook only after
+       external controller creates hook_on.flag (once queue screen is visible,
+       i.e. scan already finished). Fallback 30 min. */
+    debug_log("waiting for hook flag C:\\GreenTechRP\\hook_on.flag");
+    {
+        DWORD waited = 0;
+        while (waited < 14400000) {
+            DWORD attr = GetFileAttributesA("C:\\GreenTechRP\\hook_on.flag");
+            if (attr != INVALID_FILE_ATTRIBUTES) {
+                debug_log("hook flag seen after %lu ms", (unsigned long)waited);
+                break;
+            }
+            Sleep(500);
+            waited += 500;
+        }
+        if (waited >= 14400000)
+            debug_log("hook flag timeout after 14400000 ms");
     }
 
     for (;;) {

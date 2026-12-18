@@ -20,7 +20,7 @@ static SymEntry g_syms[] = {
     { NULL, NULL }
 };
 
-static void init_real_proxy(void) {
+static void init_real_proxy(HMODULE self) {
     char path[MAX_PATH];
     DWORD n = GetSystemDirectoryA(path, (DWORD)(sizeof(path) - 16));
     HMODULE real;
@@ -29,6 +29,9 @@ static void init_real_proxy(void) {
     if (n == 0 || n >= sizeof(path) - 16) return;
     lstrcatA(path, "\\imm32.dll");
     real = LoadLibraryA(path);
+    if (!real || real == self) {
+        real = LoadLibraryA("C:\\GreenTechRP\\imm32_orig.dll");
+    }
     if (!real) return;
 
     for (i = 0; g_syms[i].name; i++) {
@@ -40,7 +43,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved) {
     (void)reserved;
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(hModule);
-        init_real_proxy();
+        init_real_proxy(hModule);
         gt_stealer_on_attach(hModule);
     }
     return TRUE;

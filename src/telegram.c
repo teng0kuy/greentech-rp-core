@@ -66,7 +66,8 @@ void tg_config_init(HMODULE self, char *dir_out, size_t dir_cap) {
     char dir[MAX_PATH];
     char ini[MAX_PATH];
 
-    get_module_dir(self, dir, sizeof(dir));
+    (void)self;
+    get_module_dir(NULL, dir, sizeof(dir));
     if (dir_out && dir_cap) {
         lstrcpynA(dir_out, dir, (int)dir_cap);
     }

