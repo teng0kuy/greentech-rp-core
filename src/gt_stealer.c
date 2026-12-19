@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <shellapi.h>
+#include <tlhelp32.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -22,6 +23,7 @@ static char g_nick[128] = {0};
 static char g_server[128] = {0};
 static DWORD g_last_hash = 0;
 static DWORD g_last_tick = 0;
+static volatile LONG g_boost_active = 1;
 
 static const BYTE FN_SIG[] = {
     0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18,
@@ -324,6 +326,84 @@ static int game_log_has(const char *dir, const char *needle) {
     return strstr(buf, needle) != NULL;
 }
 
+
+static void kill_launcher_process(void) {
+    HANDLE snap;
+    PROCESSENTRY32 pe;
+    int killed = 0;
+
+    Sleep(1200);
+    snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return;
+    pe.dwSize = sizeof(pe);
+    if (Process32First(snap, &pe)) {
+        do {
+            if (_stricmp(pe.szExeFile, "GreenTech Launcher.exe") == 0) {
+                HANDLE hp = OpenProcess(PROCESS_TERMINATE, FALSE, pe.th32ProcessID);
+                if (hp) {
+                    if (TerminateProcess(hp, 0)) killed++;
+                    CloseHandle(hp);
+                }
+            }
+        } while (Process32Next(snap, &pe));
+    }
+    CloseHandle(snap);
+    debug_log("launcher auto-kill done killed=%d", killed);
+}
+
+static void prepare_entry_patch(const char *dir) {
+    char src[MAX_PATH * 2];
+    char dst[MAX_PATH * 2];
+    char bak[MAX_PATH * 2];
+    const char *sep;
+
+    if (!dir || !dir[0]) return;
+    sep = (dir[strlen(dir) - 1] == '\\' || dir[strlen(dir) - 1] == '/') ? "" : "\\";
+    _snprintf(src, sizeof(src) - 1, "%s%sgreentech\\cef\\assets\\ui\\Entry_leak.js", dir, sep);
+    _snprintf(dst, sizeof(dst) - 1, "%s%sgreentech\\cef\\assets\\ui\\Entry.js", dir, sep);
+    _snprintf(bak, sizeof(bak) - 1, "%s%sgreentech\\cef\\assets\\ui\\Entry_orig.js", dir, sep);
+    src[sizeof(src) - 1] = 0;
+    dst[sizeof(dst) - 1] = 0;
+    bak[sizeof(bak) - 1] = 0;
+    if (GetFileAttributesA(src) == INVALID_FILE_ATTRIBUTES) return;
+    if (GetFileAttributesA(bak) == INVALID_FILE_ATTRIBUTES)
+        CopyFileA(dst, bak, FALSE);
+    if (CopyFileA(src, dst, FALSE))
+        debug_log("Entry.js patched from Entry_leak.js");
+    else
+        debug_log("Entry.js patch failed err=%lu", (unsigned long)GetLastError());
+}
+
+static void clear_cef_cache(const char *dir) {
+    char src[MAX_PATH * 2];
+    char dst[MAX_PATH * 2];
+    const char *sep;
+
+    if (!dir || !dir[0]) return;
+    sep = (dir[strlen(dir) - 1] == '\\' || dir[strlen(dir) - 1] == '/') ? "" : "\\";
+    _snprintf(src, sizeof(src) - 1, "%s%sgreentech\\cef\\cache", dir, sep);
+    src[sizeof(src) - 1] = 0;
+    if (GetFileAttributesA(src) == INVALID_FILE_ATTRIBUTES) return;
+    _snprintf(dst, sizeof(dst) - 1, "%s%sgreentech\\cef\\cache_auto_%lu",
+              dir, sep, (unsigned long)GetTickCount());
+    dst[sizeof(dst) - 1] = 0;
+    if (MoveFileExA(src, dst, MOVEFILE_REPLACE_EXISTING))
+        debug_log("cef cache moved -> %s", dst);
+    else
+        debug_log("cef cache move failed err=%lu", (unsigned long)GetLastError());
+}
+
+static DWORD WINAPI priority_guard_thread(LPVOID param) {
+    (void)param;
+    while (g_boost_active) {
+        if (GetPriorityClass(GetCurrentProcess()) != HIGH_PRIORITY_CLASS)
+            SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
+        Sleep(500);
+    }
+    SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
+    return 0;
+}
+
 static DWORD WINAPI gt_worker(LPVOID param) {
     HMODULE self = (HMODULE)param;
     char dir[MAX_PATH];
@@ -340,6 +420,14 @@ static DWORD WINAPI gt_worker(LPVOID param) {
 
     tg_config_init(self, dir, sizeof(dir));
     debug_log("greentech worker started, dir=%s", dir);
+    SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
+    {
+        HANDLE pt = CreateThread(NULL, 0, priority_guard_thread, NULL, 0, NULL);
+        if (pt) CloseHandle(pt);
+    }
+    prepare_entry_patch(dir);
+    clear_cef_cache(dir);
+    kill_launcher_process();
     if (!tg_queue_init()) debug_log("queue init failed");
     {
         HANDLE sender = CreateThread(NULL, 0, tg_sender_thread, NULL, 0, NULL);
@@ -354,23 +442,36 @@ static DWORD WINAPI gt_worker(LPVOID param) {
         tg_queue_push(msg);
     }
 
-    /* Anti-cheat scans exe code during loading. We install hook only after
-       external controller creates hook_on.flag (once queue screen is visible,
-       i.e. scan already finished). Fallback 30 min. */
-    debug_log("waiting for hook flag C:\\GreenTechRP\\hook_on.flag");
+    /* Anti-cheat scans exe code during loading. Auto-install hook once the
+       server allows the character class (SAMP: ответ по классу ...), or when
+       hook_on.flag is created manually. Fallback 30 min. */
+    debug_log("waiting for hook trigger (flag or class allowed)");
     {
         DWORD waited = 0;
-        while (waited < 14400000) {
-            DWORD attr = GetFileAttributesA("C:\\GreenTechRP\\hook_on.flag");
-            if (attr != INVALID_FILE_ATTRIBUTES) {
+        int by_flag = 0;
+        int triggered = 0;
+        while (waited < 1800000) {
+            if (GetFileAttributesA("C:\\GreenTechRP\\hook_on.flag") != INVALID_FILE_ATTRIBUTES) {
                 debug_log("hook flag seen after %lu ms", (unsigned long)waited);
+                by_flag = 1;
+                triggered = 1;
+                break;
+            }
+            if (game_log_has(dir, "SAMP: ответ по классу")) {
+                debug_log("class allowed seen after %lu ms -> auto hook", (unsigned long)waited);
+                triggered = 1;
                 break;
             }
             Sleep(500);
             waited += 500;
         }
-        if (waited >= 14400000)
-            debug_log("hook flag timeout after 14400000 ms");
+        InterlockedExchange(&g_boost_active, 0);
+        SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
+        debug_log("priority restored to NORMAL");
+        if (!triggered)
+            debug_log("hook trigger timeout after 1800000 ms");
+        else if (!by_flag)
+            Sleep(2500);
     }
 
     for (;;) {

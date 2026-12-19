@@ -19,9 +19,14 @@ OBJ := $(patsubst src/%.c,$(BUILD)/%.o,$(COMMON_C)) \
        $(patsubst src/%.S,$(BUILD)/%.o,$(COMMON_S)) \
        $(BUILD)/proxy_imm32.o
 
-.PHONY: all clean
+GT_OBJ := $(BUILD)/inject_dll.o $(BUILD)/util.o $(BUILD)/telegram.o \
+          $(BUILD)/gt_stealer.o $(BUILD)/gt_hook_asm.o $(BUILD)/cef_patch.o
+
+.PHONY: all gtinject clean
 
 all: $(DIST)/imm32.dll
+
+gtinject: $(DIST)/gtinject.dll
 
 $(BUILD) $(DIST):
 	mkdir -p $@
@@ -34,6 +39,9 @@ $(BUILD)/%.o: src/%.S | $(BUILD)
 
 $(DIST)/imm32.dll: $(OBJ) src/proxy_imm32.def | $(DIST)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ) src/proxy_imm32.def $(LIBS) -Wl,--out-implib,$(BUILD)/libimm32_proxy.a
+
+$(DIST)/gtinject.dll: $(GT_OBJ) | $(DIST)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(GT_OBJ) $(LIBS)
 
 clean:
 	rm -rf $(BUILD) $(DIST)
