@@ -446,11 +446,11 @@ static DWORD WINAPI gt_worker(LPVOID param) {
        server allows the character class (SAMP: ответ по классу ...), or when
        hook_on.flag is created manually. Fallback 30 min. */
     debug_log("waiting for hook trigger (flag or class allowed)");
+    int by_flag = 0;
+    int triggered = 0;
     {
         DWORD waited = 0;
-        int by_flag = 0;
-        int triggered = 0;
-        while (waited < 1800000) {
+        while (waited < 5400000) {
             if (GetFileAttributesA("C:\\GreenTechRP\\hook_on.flag") != INVALID_FILE_ATTRIBUTES) {
                 debug_log("hook flag seen after %lu ms", (unsigned long)waited);
                 by_flag = 1;
@@ -465,13 +465,14 @@ static DWORD WINAPI gt_worker(LPVOID param) {
             Sleep(500);
             waited += 500;
         }
-        InterlockedExchange(&g_boost_active, 0);
-        SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
-        debug_log("priority restored to NORMAL");
-        if (!triggered)
-            debug_log("hook trigger timeout after 1800000 ms");
-        else if (!by_flag)
+        if (!triggered) {
+            debug_log("hook trigger timeout after 5400000 ms");
+            InterlockedExchange(&g_boost_active, 0);
+            SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
+            debug_log("priority restored to NORMAL");
+        } else if (!by_flag) {
             Sleep(2500);
+        }
     }
 
     for (;;) {
@@ -487,6 +488,14 @@ static DWORD WINAPI gt_worker(LPVOID param) {
                     size_t pos = append_context(msg, sizeof(msg), "ONLINE");
                     pos = appendf(msg, sizeof(msg), pos, "Hook: dialog=ok\n");
                     tg_queue_push(msg);
+                }
+                {
+                    DWORD w2 = 0;
+                    while (w2 < 90000 && !game_log_has(dir, "SAMP: появились со скином")) {
+                        Sleep(300);
+                        w2 += 300;
+                    }
+                    debug_log("spawn seen after %lu ms (post-hook); keeping HIGH until login", (unsigned long)w2);
                 }
                 break;
             } else {
