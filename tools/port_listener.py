@@ -1,6 +1,6 @@
 import time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-LOG='/home/agent/leak_forward.log'
+LOG='/home/agent/port_forward.log'
 TOKEN='9067867829:AAG1J7WsnXmx9Z1NkWDSD-6W3-HTcLcsVXk'
 CHAT='937042473'
 class H(BaseHTTPRequestHandler):

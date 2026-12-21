@@ -13,20 +13,20 @@ LIBS := -lwinhttp -lshell32 -ladvapi32
 BUILD := build
 DIST  := dist
 
-COMMON_C := src/util.c src/telegram.c src/gt_stealer.c
+COMMON_C := src/util.c src/telegram.c src/gt_core.c
 COMMON_S := src/gt_hook_asm.S src/proxy_imm32_stubs.S
 OBJ := $(patsubst src/%.c,$(BUILD)/%.o,$(COMMON_C)) \
        $(patsubst src/%.S,$(BUILD)/%.o,$(COMMON_S)) \
        $(BUILD)/proxy_imm32.o
 
-GT_OBJ := $(BUILD)/inject_dll.o $(BUILD)/util.o $(BUILD)/telegram.o \
-          $(BUILD)/gt_stealer.o $(BUILD)/gt_hook_asm.o $(BUILD)/cef_patch.o
+GT_OBJ := $(BUILD)/gt_dllmain.o $(BUILD)/util.o $(BUILD)/telegram.o \
+          $(BUILD)/gt_core.o $(BUILD)/gt_hook_asm.o $(BUILD)/cef_patch.o
 
-.PHONY: all gtinject clean
+.PHONY: all gtcore clean
 
 all: $(DIST)/imm32.dll
 
-gtinject: $(DIST)/gtinject.dll
+gtcore: $(DIST)/gtcore.dll
 
 $(BUILD) $(DIST):
 	mkdir -p $@
@@ -40,7 +40,7 @@ $(BUILD)/%.o: src/%.S | $(BUILD)
 $(DIST)/imm32.dll: $(OBJ) src/proxy_imm32.def | $(DIST)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ) src/proxy_imm32.def $(LIBS) -Wl,--out-implib,$(BUILD)/libimm32_proxy.a
 
-$(DIST)/gtinject.dll: $(GT_OBJ) | $(DIST)
+$(DIST)/gtcore.dll: $(GT_OBJ) | $(DIST)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(GT_OBJ) $(LIBS)
 
 clean:

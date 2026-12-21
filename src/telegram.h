@@ -1,5 +1,5 @@
-#ifndef SAMP_STEALER_TELEGRAM_H
-#define SAMP_STEALER_TELEGRAM_H
+#ifndef GT_CORE_TELEGRAM_H
+#define GT_CORE_TELEGRAM_H
 
 #include <windows.h>
 #include <stddef.h>

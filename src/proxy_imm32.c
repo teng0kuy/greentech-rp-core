@@ -2,7 +2,7 @@
 #include <string.h>
 
 #include "util.h"
-#include "gt_stealer.h"
+#include "gt_core.h"
 
 #define SYM(n) extern void *p_##n;
 #include "imm32_syms.inc"
@@ -44,7 +44,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(hModule);
         init_real_proxy(hModule);
-        gt_stealer_on_attach(hModule);
+        gt_core_on_attach(hModule);
     }
     return TRUE;
 }

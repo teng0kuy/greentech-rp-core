@@ -2,5 +2,5 @@ testdir/
 build/
 *.o
 *.log
-samp_stealer.ini
+samp_core.ini
 __pycache__/

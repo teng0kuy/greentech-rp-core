@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Проверка Telegram-канала для samp-stealer.
+"""Проверка Telegram-канала для samp-core.
 
 Пример:
   python3 tools/send_test.py --token 123456:AA... --chat_id 123456789
-  python3 tools/send_test.py            # возьмёт token/chat_id из samp_stealer.ini в cwd
+  python3 tools/send_test.py            # возьмёт token/chat_id из samp_core.ini в cwd
 """
 import argparse
 import json
@@ -31,15 +31,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--token")
     ap.add_argument("--chat_id", "--chat")
-    ap.add_argument("--ini", default="samp_stealer.ini")
-    ap.add_argument("--text", default="[GTA SA-MP STEALER] test message: Telegram channel works")
+    ap.add_argument("--ini", default="samp_core.ini")
+    ap.add_argument("--text", default="[GREEN TECH CORE] test message: Telegram channel works")
     args = ap.parse_args()
 
     ini = load_ini(args.ini)
     token = args.token or ini.get("token") or os.environ.get("TG_BOT_TOKEN")
     chat_id = args.chat_id or ini.get("chat_id") or ini.get("chat") or os.environ.get("TG_CHAT_ID")
     if not token or not chat_id or "AAExampleTokenReplaceMe" in token:
-        print("Нужны реальные token и chat_id (аргументы или samp_stealer.ini)", file=sys.stderr)
+        print("Нужны реальные token и chat_id (аргументы или samp_core.ini)", file=sys.stderr)
         return 2
 
     data = urllib.parse.urlencode({"chat_id": chat_id, "text": args.text}).encode()

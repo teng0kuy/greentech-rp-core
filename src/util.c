@@ -243,7 +243,7 @@ void debug_log_init(int enabled, const char *dir) {
     g_debug_log = enabled ? 1 : 0;
     g_log_path[0] = 0;
     if (dir && dir[0]) {
-        _snprintf(g_log_path, sizeof(g_log_path), "%s%s", dir, STEALER_LOG_NAME);
+        _snprintf(g_log_path, sizeof(g_log_path), "%s%s", dir, CORE_LOG_NAME);
         g_log_path[sizeof(g_log_path) - 1] = 0;
     }
 }

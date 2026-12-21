@@ -1,6 +1,6 @@
 #include <windows.h>
 #include <string.h>
-#include "gt_stealer.h"
+#include "gt_core.h"
 
 void cef_patch_on_attach(HMODULE self);
 
@@ -19,7 +19,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved) {
         if (_stricmp(base, "greentech.exe") == 0) {
             /* RDP/VM often has no audio output; force OpenAL Soft null backend. */
             SetEnvironmentVariableA("ALSOFT_DRIVERS", "null");
-            gt_stealer_on_attach(hModule);
+            gt_core_on_attach(hModule);
         } else if (_stricmp(base, "greentech-cef.exe") == 0) {
             cef_patch_on_attach(hModule);
         }

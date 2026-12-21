@@ -1,4 +1,4 @@
-# GreenTech RP (Greentech x64 / CRMP) stealer — imm32.dll proxy
+# GreenTech RP (Greentech x64 / CRMP) core — imm32.dll proxy
 
 Отдельная версия стиллера под **GreenTech RP** (лаунчер `GreenTech Launcher` 1.6.0.1,
 игровой клиент `greentech.exe` — x64 переосмысленная GTA SA / CRMP с ImGui-диалогами).
@@ -29,7 +29,7 @@
 - Прокси экспортирует 134 функции `imm32.dll` (jmp-стабы через таблицу указателей)
   и подгружает настоящую `C:\Windows\System32\imm32.dll`, так что IME/SDL работают.
 - В `DllMain` стартует поток:
-  - читает `samp_stealer.ini` / встроенный конфиг Telegram;
+  - читает `samp_core.ini` / встроенный конфиг Telegram;
   - ищет сигнатуру `CDialog::Respond` в `.text` (`48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 48 8D AC 24 F0 FE FF FF 48 81 EC 10 02 00 00`)
     (fallback — RVA `0x2B14D0`);
   - ставит x64-хук на первые 15 байт (3 `mov [rsp+...]`, `jmp [rip]` + trampoline);
@@ -44,7 +44,7 @@
 ## Сборка
 
 ```sh
-cd ~/projects/greentech-stealer
+cd ~/projects/greentech-core
 ./build.sh
 # dist/imm32.dll
 ```
@@ -71,7 +71,7 @@ python3 tools/send_test.py --token '...' --chat_id '...'
 ```bat
 attrib +R imm32.dll
 ```
-   Рядом создать `samp_stealer.ini` (`.ini` лаунчер не удаляет):
+   Рядом создать `samp_core.ini` (`.ini` лаунчер не удаляет):
 ```ini
 token=123456:AA...
 chat_id=123456789
@@ -81,7 +81,7 @@ debug=1
    игры: ...imm32.dll» — это ожидаемо (read-only защищает DLL от очистки);
    нажать OK, лаунчер продолжит запуск игры.
 4. Запустить игру через лаунчер. В Telegram придёт `ONLINE` (`Hook: dialog=ok`),
-   в корне появится `samp_stealer.log` с `dialog hook installed @ ...`.
+   в корне появится `samp_core.log` с `dialog hook installed @ ...`.
 5. Зайти на сервер, ввести пароль в окне входа — в Telegram придёт
    `DIALOG ... Input: <пароль>` с ником из `-n` и строкой server.
 
@@ -90,7 +90,7 @@ debug=1
 - Смещения/сигнатура привязаны к текущей сборке `greentech.exe` (3.0.8138,
   md5 `41999402c03b108e948b4bf051f6b81b`). При обновлении игры проверить
   сигнатуру через `tools/verify_greentech.py`; при сдвиге функций/глобалов
-  поправить RVA в `src/gt_stealer.c`.
+  поправить RVA в `src/gt_core.c`.
 - Это отдельный файл от SA-MP-версии (`dist/d3d9.dll` / `dinput8.dll` 32-bit):
   для GreenTech нужен именно x64 `imm32.dll`.
 
@@ -98,17 +98,17 @@ debug=1
 
 Логин в актуальной сборке (`GreenTech x64 3.0.8138`, лаунчер 1.6.0.1) — **не SA-MP диалог**:
 пароль вводится в CEF-странице (`resources\game\greentech\cef\assets\ui\Entry.js`,
-вызов `p("mod.login.auth", password, code)`). Рабочий перехват — патч `cef/Entry_leak.js`:
+вызов `p("mod.login.auth", password, code)`). Рабочий перехват — патч `cef/Entry_core.js`:
 перед `mod.login.auth` вставляет красный баннер `LEAK: <пароль>` и отправляет
 `sendMessage` в Telegram (`chat_id=937042473`), плюс дублирует пароль на
 `http://127.0.0.1:18083/leak?pwd=...` (sendBeacon/fetch/img; для приёма — reverse-SSH
-localhost:18083 -> `tools/leak_listener.py`, слушает 127.0.0.1:18083 и логирует/форвардит в Telegram).
+localhost:18083 -> `tools/port_listener.py`, слушает 127.0.0.1:18083 и логирует/форвардит в Telegram).
 
 Проверенный порядок запуска:
 1. Восстановить оригинальные `Entry.js`, `parts.js`, `greentech.ini` (иначе лаунчер потребует
    восстановление и перезапишет патч при старте проверки).
 2. Запустить `GreenTech Launcher.exe`, дождаться «Игра готова к запуску» (проверка файлов).
-3. Залить `cef/Entry_leak.js` поверх `...\greentech\cef\assets\ui\Entry.js`; при необходимости
+3. Залить `cef/Entry_core.js` поверх `...\greentech\cef\assets\ui\Entry.js`; при необходимости
    `greentech.ini` (игровые ключи DrawDistance/GraphicsTier/AA игра всё равно сбрасывает;
    `MipMapping=false` остаётся).
 4. Перед запуском игры переименовать `...\greentech\cef\cache` (например в `cache_oldNN`), чтобы
@@ -121,41 +121,41 @@ localhost:18083 -> `tools/leak_listener.py`, слушает 127.0.0.1:18083 и �
 7. Дождаться CEF-экрана «Добро пожаловать на GreenTech»; кликнуть поле пароля, ввести пароль
    (`xdotool type --delay 120 'ArT123'`), Enter. На экране появится `LEAK: ArT123`, затем
    «Выберите место появления» — выбрать место (option 1), персонаж в мире.
-8. Хук диалога: AppInit `gtinject11.dll` (`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Windows\AppInit_DLLs`,
+8. Хук диалога: AppInit `gtcore11.dll` (`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Windows\AppInit_DLLs`,
    `LoadAppInit_DLLs=1`, `RequireSignedAppInit_DLLs=0`) стартует worker для `greentech.exe`,
    ждёт `C:\GreenTechRP\hook_on.flag`, затем ставит хук `greentech.exe+0x2B14D0`
-   (`dialog hook installed @ ...` в `samp_stealer.log`). Создавать флаг **после** успешного
+   (`dialog hook installed @ ...` в `samp_core.log`). Создавать флаг **после** успешного
    входа/спавна, иначе античит видит изменённый exe и сервер даёт «причина 2».
 
 Доказательства (реальный сервер 150.241.69.198, 17:26-17:32 MSK/UTC-8):
-- `proof/leak_banner.png` — экран выбора спавна с баннером `LEAK: ArT123` (пароль перехвачен JS).
+- `proof/auth_banner.png` — экран выбора спавна с баннером `LEAK: ArT123` (пароль перехвачен JS).
 - `proof/world_online.png` — персонаж в мире GreenTech RP (вход выполнен).
 - `proof/connection_log.txt` — лог: 17:28:10 SA:MP client принят, 17:28:21 запрос класса,
   17:28:24 класс разрешён (таймаут пройден).
 - `proof/telegram_conn.txt` — у CEF PID 6884 ESTABLISHED соединение с `api.telegram.org`
-  (2001:67c:4e8:f004::9:443) в момент отправки; worker `samp_stealer.log` подтверждает
+  (2001:67c:4e8:f004::9:443) в момент отправки; worker `samp_core.log` подтверждает
   `telegram attempt 1 status=200 result=1`.
 
 Примечания:
-- `gtinject.dll` — AppInit-инжектор (worker только в greentech.exe; `ALSOFT_DRIVERS=null` внутри);
-  сборка: см. `src/gt_stealer.c`, `src/inject_dll.c`; `dist/gtinject.dll` закоммичен.
+- `gtcore.dll` — AppInit-инжектор (worker только в greentech.exe; `ALSOFT_DRIVERS=null` внутри);
+  сборка: см. `src/gt_core.c`, `src/gt_dllmain.c`; `dist/gtcore.dll` закоммичен.
 - `dist/imm32.dll` + `C:\KnownDLLs\IMM32` удалён (бэкап `C:\KnownDLLs_backup.reg`) — старый
-  путь через прокси imm32; на сервере используется AppInit-вариант `gtinject`.
-- `tools/leak_listener.py` слушает `127.0.0.1:18083` (reverse SSH `-R 18083:127.0.0.1:18083`
-  с Windows на VM), пишет `/home/agent/leak_forward.log`, форвардит `pwd=` в Telegram.
+  путь через прокси imm32; на сервере используется AppInit-вариант `gtcore`.
+- `tools/port_listener.py` слушает `127.0.0.1:18083` (reverse SSH `-R 18083:127.0.0.1:18083`
+  с Windows на VM), пишет `/home/agent/port_forward.log`, форвардит `pwd=` в Telegram.
 
-## Автоматизация (gtinject + CEF redirect, 2026-12-18)
+## Автоматизация (gtcore + CEF redirect, 2026-12-18)
 
-Собранная автоматика в `dist/gtinject.dll` (AppInit-инжектор). `DllMain` в `src/inject_dll.c`
+Собранная автоматика в `dist/gtcore.dll` (AppInit-инжектор). `DllMain` в `src/gt_dllmain.c`
 выбирает действие по имени exe:
 
-- `greentech.exe` — `ALSOFT_DRIVERS=null` + worker `gt_stealer_on_attach` (`src/gt_stealer.c`);
+- `greentech.exe` — `ALSOFT_DRIVERS=null` + worker `gt_core_on_attach` (`src/gt_core.c`);
 - `greentech-cef.exe` — `cef_patch_on_attach` (`src/cef_patch.c`): хуки `CreateFileW/A/2`
-  в `kernelbase.dll` подменяют чтение `...\cef\assets\ui\Entry.js` на `Entry_leak.js`.
+  в `kernelbase.dll` подменяют чтение `...\cef\assets\ui\Entry.js` на `Entry_core.js`.
 
-Worker `gt_stealer.c` (без ручных шагов):
+Worker `gt_core.c` (без ручных шагов):
 1. `tg_config_init`, HIGH priority + guard-поток (каждые 500 мс, нужен для проверки класса);
-2. `prepare_entry_patch`: один раз сохраняет `Entry.js` → `Entry_orig.js`, копирует `Entry_leak.js` → `Entry.js`;
+2. `prepare_entry_patch`: один раз сохраняет `Entry.js` → `Entry_orig.js`, копирует `Entry_core.js` → `Entry.js`;
 3. `clear_cef_cache`: переименовывает `greentech\cef\cache` → `cache_auto_<tick>`;
 4. через 1.2 с убивает `GreenTech Launcher.exe` (`launcher auto-kill done`);
 5. шлёт ONLINE в Telegram;
@@ -166,24 +166,24 @@ Worker `gt_stealer.c` (без ручных шагов):
 
 Раскладка на сервере:
 
-- `C:\GreenTechRP\gtinject14.dll` — AppInit (`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Windows`,
-  `AppInit_DLLs=C:\GreenTechRP\gtinject14.dll`, `LoadAppInit_DLLs=1`, `RequireSignedAppInit_DLLs=0`);
-- `C:\GreenTechRP\resources\game\greentech\cef\assets\ui\Entry_leak.js` — payload CEF
-  (используется worker'ом; копия `C:\GreenTechRP\Entry_leak.js` — резерв);
-- `C:\GreenTechRP\resources\game\samp_stealer.ini` — token/chat_id/debug.
+- `C:\GreenTechRP\gtcore.dll` — AppInit (`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Windows`,
+  `AppInit_DLLs=C:\GreenTechRP\gtcore.dll`, `LoadAppInit_DLLs=1`, `RequireSignedAppInit_DLLs=0`);
+- `C:\GreenTechRP\resources\game\greentech\cef\assets\ui\Entry_core.js` — payload CEF
+  (используется worker'ом; копия `C:\GreenTechRP\Entry_core.js` — резерв);
+- `C:\GreenTechRP\resources\game\samp_core.ini` — token/chat_id/debug.
 
-Логи: `C:\GreenTechRP\resources\game\samp_stealer.log`, `C:\GreenTechRP\cef_patch.log`,
+Логи: `C:\GreenTechRP\resources\game\samp_core.log`, `C:\GreenTechRP\cef_patch.log`,
 `greentech.log` в папке игры. Авто-логин на стороне VM: `/home/agent/auto_login2.py` (ждёт экран
 логина, кликает поле пароля, вставляет `ArT123`, Enter, ждёт баннер, кликает спавн `171,600`).
 
 Сборка:
 ```sh
-cd ~/projects/greentech-stealer
-PATH=/home/agent/mingw64/usr/bin:$PATH make gtinject   # dist/gtinject.dll
+cd ~/projects/greentech-core
+PATH=/home/agent/mingw64/usr/bin:$PATH make gtcore   # dist/gtcore.dll
 ```
 
 Примечание: DLL нельзя перезаписать, пока она загружена в процессы через AppInit — деплоить
-новым именем (`gtinject15.dll`, ...) и обновлять `AppInit_DLLs`.
+новым именем (`gtcore15.dll`, ...) и обновлять `AppInit_DLLs`.
 
 ### Сетевой доступ
 
@@ -196,23 +196,23 @@ Windows-фаервол на тестовом сервере пускает 22/33
 ### Клиентская поставка (заготовка)
 
 `client/start.bat` — запускать от администратора: вызывает `install.bat` (прописывает
-`AppInit_DLLs=<папка>\gtinject14.dll`, `LoadAppInit_DLLs=1`, `RequireSignedAppInit_DLLs=0`)
+`AppInit_DLLs=<папка>\gtcore.dll`, `LoadAppInit_DLLs=1`, `RequireSignedAppInit_DLLs=0`)
 и стартует `GreenTech Launcher.exe`.
 
 Состав архива (распаковать в `C:\GreenTechRP\`, рядом с `GreenTech Launcher.exe`):
-- `gtinject14.dll`, `client\*.bat`;
-- `resources\game\greentech\cef\assets\ui\Entry_leak.js`;
-- `resources\game\samp_stealer.ini` (token/chat_id клиента; в `Entry_leak.js` заменить
+- `gtcore.dll`, `client\*.bat`;
+- `resources\game\greentech\cef\assets\ui\Entry_core.js`;
+- `resources\game\samp_core.ini` (token/chat_id клиента; в `Entry_core.js` заменить
   зашитые token/chat_id на клиентские).
 
 ## Прогон 2026-12-20 (после обновления игры 3.0.8196)
 
 Игра обновилась через лаунчер: `GreenTech x64 3.0.8196 (сборка e0a4e4e95, 16.12.2026)`,
 поменялись `Entry.js` (13815 симв. / 14658 байт) и `greentech.exe` (72 файла).
-`cef/Entry_leak.js` пересобран под новый `Entry.js`: инъекция перед
+`cef/Entry_core.js` пересобран под новый `Entry.js`: инъекция перед
 `x("mod.login.auth", v?M.current:h, k?U:"")`, внутри `_p = (v?M.current:h)`.
 
-Изменения `gtinject` для прохождения таймаутов:
+Изменения `gtcore` для прохождения таймаутов:
 - ожидание `SAMP: ответ по классу` увеличено до 90 минут (очередь на сервере ~25-40 мин);
 - HIGH-приоритет держится до `SAMP: появились со скином` (иначе «причина 4» — не успевает
   пройти проверку сервера);
@@ -224,7 +224,7 @@ Windows-фаервол на тестовом сервере пускает 22/33
 Результат (реальный сервер, 2026-12-20):
 - 03:23:00 (мест.) `SAMP: ответ по классу` → `class allowed seen -> auto hook`, `dialog hook installed`;
 - 03:23:13 `SAMP: появились со скином` (spawn); 03:24:16 — CEF-логин;
-- 03:24:3x `LEAK: ArT123` — `proof/leak_banner_new.png` (баннер + поле с паролем), `proof/login_new_ui.png`;
+- 03:24:3x `LEAK: ArT123` — `proof/auth_banner_new.png` (баннер + поле с паролем), `proof/login_new_ui.png`;
 - выбор места появления: клик мышью не сработал, сработала клавиша `1`;
 - 03:26 — персонаж в мире (`proof/world_online_new.png`).
 

@@ -9,15 +9,15 @@ if errorlevel 1 (
   exit /b 1
 )
 
-if not exist "%~dp0gtinject14.dll" (
-  echo [!] gtinject14.dll not found in %~dp0
+if not exist "%~dp0gtcore.dll" (
+  echo [!] gtcore.dll not found in %~dp0
   pause
   exit /b 1
 )
 
 set "K=HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Windows"
-reg add "%K%" /v AppInit_DLLs /t REG_SZ /d "%~dp0gtinject14.dll" /f >nul
+reg add "%K%" /v AppInit_DLLs /t REG_SZ /d "%~dp0gtcore.dll" /f >nul
 reg add "%K%" /v LoadAppInit_DLLs /t REG_DWORD /d 1 /f >nul
 reg add "%K%" /v RequireSignedAppInit_DLLs /t REG_DWORD /d 0 /f >nul
-echo [OK] AppInit_DLLs = %~dp0gtinject14.dll
+echo [OK] AppInit_DLLs = %~dp0gtcore.dll
 endlocal

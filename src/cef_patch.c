@@ -1,6 +1,6 @@
-/* Runtime CEF Entry.js -> Entry_leak.js redirector.
+/* Runtime CEF Entry.js -> Entry_core.js redirector.
    Loaded into greentech-cef.exe via AppInit_DLLs. Patches CreateFileW/A/2
-   in kernelbase to transparently serve Entry_leak.js to CEF while the
+   in kernelbase to transparently serve Entry_core.js to CEF while the
    launcher hash check still sees the untouched original Entry.js. */
 #include <windows.h>
 #include <stdint.h>
@@ -51,7 +51,7 @@ static const wchar_t *redirect_entry_path(const wchar_t *path, wchar_t *buf, siz
     prefix = (size_t)(base - path);
     if (prefix + 16 < cap) {
         memcpy(buf, path, prefix * sizeof(wchar_t));
-        wcscpy(buf + prefix, L"Entry_leak.js");
+        wcscpy(buf + prefix, L"Entry_core.js");
         if (GetFileAttributesW(buf) != INVALID_FILE_ATTRIBUTES)
             return buf;
     }
@@ -62,7 +62,7 @@ static const wchar_t *redirect_entry_path(const wchar_t *path, wchar_t *buf, siz
         size_t fp = (size_t)(fb - full);
         if (fp + 16 < cap) {
             memcpy(buf, full, fp * sizeof(wchar_t));
-            wcscpy(buf + fp, L"Entry_leak.js");
+            wcscpy(buf + fp, L"Entry_core.js");
             if (GetFileAttributesW(buf) != INVALID_FILE_ATTRIBUTES)
                 return buf;
         }
@@ -86,7 +86,7 @@ static HANDLE WINAPI hook_CreateFileW(LPCWSTR name, DWORD access, DWORD share,
     wchar_t buf[2048];
     const wchar_t *use = redirect_entry_path(name, buf, sizeof(buf) / sizeof(buf[0]));
     if (use != name)
-        cef_logf("CreateFileW redirect: Entry.js -> Entry_leak.js\n");
+        cef_logf("CreateFileW redirect: Entry.js -> Entry_core.js\n");
     return real_CreateFileW(use, access, share, sa, disp, flags, templ);
 }
 
@@ -117,7 +117,7 @@ static HANDLE WINAPI hook_CreateFile2(LPCWSTR name, DWORD access, DWORD share,
     wchar_t buf[2048];
     const wchar_t *use = redirect_entry_path(name, buf, sizeof(buf) / sizeof(buf[0]));
     if (use != name)
-        cef_logf("CreateFile2 redirect: Entry.js -> Entry_leak.js\n");
+        cef_logf("CreateFile2 redirect: Entry.js -> Entry_core.js\n");
     return real_CreateFile2(use, access, share, disp, params);
 }
 

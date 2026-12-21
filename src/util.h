@@ -1,5 +1,5 @@
-#ifndef SAMP_STEALER_UTIL_H
-#define SAMP_STEALER_UTIL_H
+#ifndef GT_CORE_UTIL_H
+#define GT_CORE_UTIL_H
 
 #include <windows.h>
 #include <stddef.h>
